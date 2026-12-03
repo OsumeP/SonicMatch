@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { recognize, type Recognition } from "../api";
+import { clipFromFile, FILE_CLIP_S } from "../audio/clip";
 import { recordClip } from "../audio/recorder";
 import { encodeWav } from "../audio/wav";
 import listenIcon from "../assets/img_propuesta.png";
@@ -9,6 +10,8 @@ import { LevelMeter } from "./LevelMeter";
 import { ResultCard, type RecordingInfo } from "./ResultCard";
 
 const DURATIONS = [5, 7, 10]; // RF4: ráfagas de 5 a 10 s
+
+const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 type State =
   | { kind: "idle" }
@@ -45,6 +48,7 @@ export function Recognizer({ onRecognized }: { onRecognized?: () => void }) {
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
   const [source, setSource] = useState<"mic" | "file" | null>(null);
   const [origin, setOrigin] = useState("Micrófono");
+  const [fileNote, setFileNote] = useState<string | null>(null); // qué fragmento del archivo se analizó
   const abortRef = useRef<AbortController | null>(null);
   const busy = state.kind === "recording" || state.kind === "processing";
   const [showDone, setShowDone] = useState(false);
@@ -103,10 +107,19 @@ export function Recognizer({ onRecognized }: { onRecognized?: () => void }) {
 
   async function fromFile(file: File) {
     setSource("file"); // con un archivo no hay gráficas: la tarjeta de análisis se oculta
+    setFileNote(null);
     setState({ kind: "processing" });
-    const t0 = performance.now();
     try {
-      const result = await recognize(file, file.name);
+      // Se envían solo 10 s decodificados en el navegador (WAV mono), no el archivo
+      // completo: ver audio/clip.ts (límite de 4.5 MB de Vercel, API de 1–30 s, sin FFmpeg).
+      const clip = await clipFromFile(file);
+      setFileNote(
+        clip.fileDurationS > FILE_CLIP_S
+          ? `Se analizaron ${clip.durationS.toFixed(0)} s (${fmtTime(clip.startS)}–${fmtTime(clip.startS + clip.durationS)}) de «${file.name}»`
+          : `Se analizó «${file.name}» completo (${clip.durationS.toFixed(1)} s)`,
+      );
+      const t0 = performance.now(); // A3: desde que el fragmento está listo
+      const result = await recognize(clip.wav, "fragmento.wav");
       setState({ kind: "done", result, latencyMs: performance.now() - t0 });
     } catch (err) {
       setState({ kind: "error", message: err instanceof Error ? err.message : String(err) });
@@ -181,7 +194,8 @@ export function Recognizer({ onRecognized }: { onRecognized?: () => void }) {
                 }}
               />
             </label>
-            <p className="input-note">mp3, wav, flac, ogg o m4a</p>
+            <p className="input-note">mp3, wav, flac, ogg o m4a · se analizan {FILE_CLIP_S} s del centro</p>
+            {fileNote && source === "file" && <p className="input-note">{fileNote}</p>}
           </div>
         </div>
         
