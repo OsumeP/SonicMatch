@@ -110,3 +110,31 @@ def test_metadata_desde_nombre_de_archivo(tmp_path):
     song.write_bytes(b"")
     meta = resolve_metadata(song, overrides={})
     assert (meta["artist"], meta["title"], meta["source"]) == ("Petit Biscuit", "Sunset Lover", "filename")
+
+
+def test_solo_lectura_lee_y_no_escribe(tmp_path):
+    """Modo de la demo pública (Vercel): la BD se abre sin tocar el disco."""
+    path = tmp_path / "ro.db"
+    with FingerprintDB(path) as rw:
+        song_id, hashes, offsets = add(rw)
+        rw.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    path.with_name("ro.db-wal").unlink(missing_ok=True)
+    path.with_name("ro.db-shm").unlink(missing_ok=True)
+    before = path.read_bytes()
+
+    with FingerprintDB(path, read_only=True) as ro:
+        assert ro.get_song(song_id)["n_hashes"] == 100
+        h, s, o = ro.lookup(hashes[:10])            # usa una tabla temporal: debe funcionar
+        assert set(h.tolist()) == set(hashes[:10].tolist()) and set(s.tolist()) == {song_id}
+        assert ro.stats()["n_songs"] == 1
+        with pytest.raises(sqlite3.OperationalError):
+            add(ro, sha1="otro")
+
+    assert path.read_bytes() == before
+    assert not path.with_name("ro.db-wal").exists()
+
+
+def test_solo_lectura_requiere_archivo(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        FingerprintDB(tmp_path / "no_existe" / "x.db", read_only=True)
+    assert not (tmp_path / "no_existe").exists()

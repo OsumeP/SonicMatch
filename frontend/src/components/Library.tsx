@@ -4,6 +4,7 @@ import { ingest, type Song } from "../api";
 interface Props {
   songs: Song[] | null;
   error: string | null;
+  readOnly: boolean; // demo pública: no se pueden agregar canciones
   onChanged: () => void;
 }
 
@@ -13,7 +14,7 @@ const ICONS: Record<Status["tone"], string> = { busy: "…", ok: "✓", exists: 
 
 const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 
-export function Library({ songs, error, onChanged }: Props) {
+export function Library({ songs, error, readOnly, onChanged }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [artist, setArtist] = useState("");
@@ -48,6 +49,15 @@ export function Library({ songs, error, onChanged }: Props) {
 
   return (
     <div className="library">
+      {readOnly ? (
+        <section className="card">
+          <h2>Demo pública</h2>
+          <p className="tip">
+            Esta versión en línea tiene un catálogo fijo: solo guarda las huellas acústicas de estas canciones, no su
+            audio. Para indexar tus propios archivos, ejecuta el proyecto localmente (ver el README del repositorio).
+          </p>
+        </section>
+      ) : (
       <section className="card">
         <h2>Agregar canción</h2>
         <form onSubmit={submit} className="ingest">
@@ -87,6 +97,7 @@ export function Library({ songs, error, onChanged }: Props) {
           </div>
         )}
       </section>
+      )}
 
       <section className="card">
         <h2>Biblioteca {songs && <small>({songs.length} canciones)</small>}</h2>

@@ -14,6 +14,8 @@ Documentación interactiva: http://127.0.0.1:8000/docs
 Variables de entorno:
     SHAZAM_DB_PATH       ruta de la BD (por defecto data/fingerprints.db)
     SHAZAM_CORS_ORIGINS  orígenes permitidos, separados por coma (por defecto el servidor de Vite)
+    SHAZAM_READ_ONLY     "1" para la demo pública (Vercel): abre la BD en solo lectura y
+                         desactiva POST /api/ingest (responde 403)
 """
 
 from __future__ import annotations
@@ -41,6 +43,12 @@ from fingerprint.matcher import recognize
 MAX_RECOGNIZE_BYTES = 20 * 1024 * 1024      # una ráfaga de 10 s en WAV pesa < 4 MB
 MAX_INGEST_BYTES = 200 * 1024 * 1024
 MIN_QUERY_S, MAX_QUERY_S = 1.0, 30.0         # RF4 pide 5–10 s; se tolera un margen
+
+
+def read_only() -> bool:
+    """Demo pública: catálogo fijo, sin escrituras en el disco."""
+    return os.environ.get("SHAZAM_READ_ONLY", "").strip().lower() in {"1", "true", "yes"}
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -72,7 +80,11 @@ def get_db():
     de hilo de sqlite3. Es seguro: la conexión es exclusiva de la petición y se
     usa de forma secuencial (nunca desde dos hilos a la vez).
     """
-    db = FingerprintDB(os.environ.get("SHAZAM_DB_PATH", config.DB_PATH), check_same_thread=False)
+    db = FingerprintDB(
+        os.environ.get("SHAZAM_DB_PATH", config.DB_PATH),
+        check_same_thread=False,
+        read_only=read_only(),
+    )
     try:
         yield db
     finally:
@@ -132,6 +144,7 @@ class HealthOut(BaseModel):
     status: str
     songs: int
     hashes: int
+    read_only: bool             # True en la demo pública: no se pueden agregar canciones
 
 
 def _song(row) -> Song:
@@ -196,7 +209,7 @@ def _read_limited(upload: UploadFile, limit: int) -> bytes:
 @app.get("/api/health", response_model=HealthOut)
 def health(db: FingerprintDB = Depends(get_db)):
     s = db.stats()
-    return HealthOut(status="ok", songs=s["n_songs"], hashes=s["n_hashes"])
+    return HealthOut(status="ok", songs=s["n_songs"], hashes=s["n_hashes"], read_only=read_only())
 
 
 @app.get("/api/songs", response_model=list[Song])
@@ -260,6 +273,12 @@ def ingest_upload(
 ):
     """Guarda el archivo en data/raw/ y lo indexa. Si se envía `title`, los
     metadatos del formulario tienen prioridad sobre el nombre de archivo."""
+    if read_only():
+        raise HTTPException(
+            403,
+            "La demo pública tiene un catálogo fijo y no admite agregar canciones. "
+            "Para indexar tus propios archivos, ejecuta el proyecto localmente.",
+        )
     name = Path(file.filename or "").name
     if not name or Path(name).suffix.lower() not in config.AUDIO_EXTENSIONS:
         raise HTTPException(400, f"Formato no soportado; extensiones válidas: {sorted(config.AUDIO_EXTENSIONS)}")

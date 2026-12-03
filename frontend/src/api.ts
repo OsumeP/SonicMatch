@@ -1,5 +1,6 @@
 // Cliente de la API FastAPI (backend/api/main.py). Las rutas son relativas:
-// en desarrollo el proxy de Vite las envía a http://127.0.0.1:8000.
+// en desarrollo el proxy de Vite las envía a http://127.0.0.1:8000; en la demo
+// pública (Vercel) frontend y API comparten dominio.
 
 export interface Song {
   id: number;
@@ -47,6 +48,7 @@ export interface Health {
   status: string;
   songs: number;
   hashes: number;
+  read_only?: boolean; // demo pública: catálogo fijo, sin ingesta
 }
 
 export interface IngestResult {
@@ -60,7 +62,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     res = await fetch(path, init);
   } catch {
-    throw new Error("No hay conexión con el backend. ¿Está corriendo `uvicorn api.main:app`?");
+    throw new Error(
+      import.meta.env.DEV
+        ? "No hay conexión con el backend. ¿Está corriendo `uvicorn api.main:app`?"
+        : "No hay conexión con el servidor. Revisa tu conexión a internet e inténtalo de nuevo.",
+    );
   }
   if (!res.ok) {
     let detail = `${res.status} ${res.statusText}`;

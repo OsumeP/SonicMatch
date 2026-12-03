@@ -66,7 +66,29 @@ export default function App() {
 
       <main>
         {error && tab === "recognize" && <p className="hint bad">{error}</p>}
-        {tab === "recognize" ? <Recognizer /> : <Library songs={songs} error={error} onChanged={refresh} />}
+        {health?.read_only && tab === "recognize" && (
+          <div className="notice exists demo-intro" role="note">
+            <span className="notice-icon" aria-hidden="true">
+              i
+            </span>
+            <div>
+              <p className="notice-title">¿Cómo probarlo?</p>
+              <p className="notice-detail">
+                Reproduce una de las {health.songs} canciones de la{" "}
+                <button type="button" className="link" onClick={() => setTab("library")}>
+                  Biblioteca
+                </button>{" "}
+                desde otro dispositivo (celular, parlante, Spotify, YouTube…), acércalo al micrófono (10–30 cm) y pulsa
+                Escuchar.
+              </p>
+            </div>
+          </div>
+        )}
+        {tab === "recognize" ? (
+          <Recognizer />
+        ) : (
+          <Library songs={songs} error={error} readOnly={health?.read_only ?? false} onChanged={refresh} />
+        )}
       </main>
 
       <footer>

@@ -1,0 +1,16 @@
+# Lo que NO se sube a Vercel (con `vercel deploy` desde esta carpeta).
+# El audio nunca se publica: solo deploy/fingerprints.db (huellas + metadatos).
+data/
+docs/
+evaluation/
+backend/.venv/
+backend/.pytest_cache/
+backend/tests/
+backend/scripts/
+frontend/node_modules/
+frontend/dist/
+**/__pycache__/
+*.wav
+*.mp3
+*.db-wal
+*.db-shm
