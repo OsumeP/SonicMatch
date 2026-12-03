@@ -810,3 +810,15 @@ footer {
     transition: none;
   }
 }
+
+/* Demo pública (Fase 9) */
+.notice.demo-intro {
+  margin: 0 0 18px;
+}
+button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  text-decoration: underline;
+}

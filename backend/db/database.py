@@ -55,8 +55,28 @@ def file_sha1(path: str | Path, chunk_size: int = 1 << 20) -> str:
 class FingerprintDB:
     """Acceso a la base de datos de huellas. Usar como context manager."""
 
-    def __init__(self, path: str | Path = config.DB_PATH, check_same_thread: bool = True):
+    def __init__(
+        self,
+        path: str | Path = config.DB_PATH,
+        check_same_thread: bool = True,
+        read_only: bool = False,
+    ):
+        """`read_only=True` abre la BD sin escribir nada en el disco (despliegue en
+        Vercel, cuyo sistema de archivos es de solo lectura): no crea la carpeta,
+        no cambia el modo de journal ni ejecuta el esquema. `immutable=1` le dice a
+        SQLite que el archivo no cambiará, así no busca archivos -wal/-shm ni toma
+        bloqueos. Las tablas temporales de `lookup` siguen funcionando porque viven
+        en la BD `temp`, en memoria."""
         self.path = Path(path)
+        self.read_only = read_only
+        if read_only:
+            if not self.path.is_file():
+                raise FileNotFoundError(f"No existe la base de datos {self.path}")
+            uri = f"{self.path.resolve().as_uri()}?mode=ro&immutable=1"
+            self.conn = sqlite3.connect(uri, uri=True, check_same_thread=check_same_thread)
+            self.conn.row_factory = sqlite3.Row
+            self.conn.execute("PRAGMA temp_store = MEMORY")
+            return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(self.path, check_same_thread=check_same_thread)
         self.conn.row_factory = sqlite3.Row
@@ -153,7 +173,8 @@ class FingerprintDB:
             " COALESCE(SUM(wav_bytes), 0) AS wav_bytes, COALESCE(SUM(duration_s), 0) AS duration_s"
             " FROM songs"
         ).fetchone()
-        self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        if not self.read_only:
+            self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         page_size = self.conn.execute("PRAGMA page_size").fetchone()[0]
         page_count = self.conn.execute("PRAGMA page_count").fetchone()[0]
         return {**dict(row), "db_bytes": page_size * page_count}

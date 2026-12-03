@@ -1,0 +1,8 @@
+# Dependencias de EJECUCIÓN de la demo pública en Vercel (función api/index.py).
+# Vercel instala este archivo; para desarrollo local usar backend/requirements.txt.
+# Mismas versiones que backend/requirements.txt.
+numpy==2.5.4
+scipy==1.18.1
+soundfile==0.14.0
+fastapi==0.162.0
+python-multipart==0.0.33

@@ -11,6 +11,11 @@ data/normalized/*
 !data/normalized/.gitkeep
 *.db
 *.db-journal
+*.db-wal
+*.db-shm
+# BD de la demo pública (Fase 9): solo huellas y metadatos, sin audio
+!deploy/fingerprints.db
+.vercel/
 
 # Frontend
 node_modules/

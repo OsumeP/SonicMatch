@@ -142,3 +142,30 @@ def test_load_audio_bytes_formato_engañoso():
     x = synthetic_music(2, seed=1)
     y = load_audio_bytes(wav_bytes(x), ".webm")
     assert len(y) == len(x)
+
+
+def test_demo_publica_solo_lectura(tmp_path, songs, monkeypatch):
+    """Con SHAZAM_READ_ONLY=1 (Vercel): reconoce con la BD en solo lectura y la ingesta da 403."""
+    db_path = tmp_path / "demo.db"
+    with FingerprintDB(db_path) as db:
+        for i, x in songs.items():
+            _, h, o = fingerprint_signal(x)
+            db.add_song(title=f"Canción {i}", artist="Sintética", album=None, duration_s=30.0,
+                        file_name=f"{i}.wav", file_sha1=str(i), wav_bytes=len(x) * 2, hashes=h, offsets=o)
+        db.conn.execute("PRAGMA journal_mode = DELETE")     # archivo autocontenido, como en deploy/
+    monkeypatch.setenv("SHAZAM_DB_PATH", str(db_path))
+    monkeypatch.setenv("SHAZAM_READ_ONLY", "1")
+    monkeypatch.setattr(config, "RAW_DIR", tmp_path / "raw")
+    client = TestClient(api_main.app)
+    before = db_path.read_bytes()
+
+    health = client.get("/api/health").json()
+    assert (health["songs"], health["read_only"]) == (3, True)
+    clip = songs[1][5 * FS : 12 * FS]
+    rec = client.post("/api/recognize", files={"file": ("q.wav", wav_bytes(clip), "audio/wav")}).json()
+    assert rec["recognized"] and rec["song"]["title"] == "Canción 1"
+
+    res = client.post("/api/ingest", files={"file": ("A - B.wav", wav_bytes(songs[0][:10 * FS]), "audio/wav")})
+    assert res.status_code == 403 and "demo pública" in res.json()["detail"]
+    assert not (tmp_path / "raw").exists()
+    assert db_path.read_bytes() == before
